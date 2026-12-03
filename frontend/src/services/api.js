@@ -70,8 +70,23 @@ function storageRemove(key) {
 
 const SESSION_KEY = "behavioral-ai:last-session";
 const CLIENT_TOKEN_KEY = "behavioral-ai:client-token";
+const ADMIN_TOKEN_KEY = "behavioral-ai:admin-token";
 const tokenKey = (sessionId) => `behavioral-ai:session-token:${sessionId}`;
 const joinKey = (code) => `behavioral-ai:join:${String(code).toUpperCase()}`;
+
+export function adminToken() {
+  return storageGet(ADMIN_TOKEN_KEY);
+}
+
+export function setAdminToken(value) {
+  if (value) storageSet(ADMIN_TOKEN_KEY, value);
+  else storageRemove(ADMIN_TOKEN_KEY);
+}
+
+function adminHeaders() {
+  const token = adminToken();
+  return token ? { "X-Admin-Token": token } : {};
+}
 
 export function clientToken() {
   const existing = storageGet(CLIENT_TOKEN_KEY);
@@ -209,66 +224,80 @@ export const api = {
       body: JSON.stringify({ client_token: token }),
     }),
 
-  getAdminExperiments: () => request("/api/admin/experiments"),
+  getAdminExperiments: () =>
+    request("/api/admin/experiments", { headers: adminHeaders() }),
 
   createAdminExperiment: (title = null) =>
     request("/api/admin/experiments", {
       method: "POST",
+      headers: adminHeaders(),
       body: JSON.stringify(title ? { title } : {}),
     }),
 
   createParticipantInvite: (experimentId) =>
     request(
       `/api/admin/experiments/${encodeURIComponent(experimentId)}/invite`,
-      { method: "POST" }
+      { method: "POST", headers: adminHeaders() }
     ),
 
   getAdminExperiment: (experimentId) =>
-    request(
-      `/api/admin/experiments/${encodeURIComponent(experimentId)}`
-    ),
+    request(`/api/admin/experiments/${encodeURIComponent(experimentId)}`, {
+      headers: adminHeaders(),
+    }),
 
   startAdminExperiment: (experimentId) =>
     request(
       `/api/admin/experiments/${encodeURIComponent(experimentId)}/start`,
-      { method: "POST" }
+      { method: "POST", headers: adminHeaders() }
     ),
 
   pauseAdminExperiment: (experimentId) =>
     request(
       `/api/admin/experiments/${encodeURIComponent(experimentId)}/pause`,
-      { method: "POST" }
+      { method: "POST", headers: adminHeaders() }
     ),
 
   closeAdminExperiment: (experimentId) =>
     request(
       `/api/admin/experiments/${encodeURIComponent(experimentId)}/close`,
-      { method: "POST" }
+      { method: "POST", headers: adminHeaders() }
     ),
 
   resetAdminExperiment: (experimentId) =>
     request(
       `/api/admin/experiments/${encodeURIComponent(experimentId)}/reset`,
-      { method: "POST", body: JSON.stringify({ confirm: true }) }
+      {
+        method: "POST",
+        headers: adminHeaders(),
+        body: JSON.stringify({ confirm: true }),
+      }
     ),
 
   getAdminExperimentResults: (experimentId) =>
     request(
-      `/api/admin/experiments/${encodeURIComponent(experimentId)}/results`
+      `/api/admin/experiments/${encodeURIComponent(experimentId)}/results`,
+      { headers: adminHeaders() }
     ),
 
   getAdminParticipantResult: (participantId) =>
     request(
-      `/api/admin/participants/${encodeURIComponent(participantId)}/result`
+      `/api/admin/participants/${encodeURIComponent(participantId)}/result`,
+      { headers: adminHeaders() }
     ),
 
-  adminExportUrl: (experimentId) =>
-    `${API_BASE}/api/admin/experiments/${encodeURIComponent(experimentId)}/export.csv`,
+  adminExportUrl: (experimentId) => {
+    const token = adminToken();
+    const query = token ? `?token=${encodeURIComponent(token)}` : "";
+    return `${API_BASE}/api/admin/experiments/${encodeURIComponent(experimentId)}/export.csv${query}`;
+  },
 
-  getAdminSessions: () => request("/api/admin/sessions"),
+  getAdminSessions: () =>
+    request("/api/admin/sessions", { headers: adminHeaders() }),
 
   getAdminLive: (sessionId) =>
-    request(`/api/admin/live/${encodeURIComponent(sessionId)}`),
+    request(`/api/admin/live/${encodeURIComponent(sessionId)}`, {
+      headers: adminHeaders(),
+    }),
 };
 
 export function rememberSession(sessionId) {

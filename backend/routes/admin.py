@@ -15,6 +15,7 @@ from fastapi import (
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
+from backend.auth import require_admin, socket_is_admin
 from backend.database import get_db
 from backend.experiment_service import (
     build_experiment_csv,
@@ -34,7 +35,9 @@ from backend.schemas import ExperimentCreateRequest, ResetExperimentRequest
 from backend.session_service import iso, utcnow
 
 
-router = APIRouter(prefix="/api/admin", tags=["admin"])
+router = APIRouter(
+    prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)]
+)
 ws_router = APIRouter()
 
 
@@ -297,6 +300,10 @@ def experiment_live(
 @ws_router.websocket("/ws/admin/experiments/{experiment_id}")
 async def experiment_socket(websocket: WebSocket, experiment_id: int):
     await websocket.accept()
+    if socket_is_admin(websocket) is False:
+        await websocket.send_json({"error": "Organizer key required."})
+        await websocket.close(code=4401)
+        return
     factory = websocket.app.state.session_factory
     settings = websocket.app.state.settings
     origin = websocket.headers.get("origin")

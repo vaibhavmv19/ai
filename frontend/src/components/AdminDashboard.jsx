@@ -36,7 +36,7 @@ import clsx from "clsx";
 import QRCode from "qrcode";
 import Brand from "./Brand";
 import PredictionCard from "./PredictionCard";
-import { api } from "../services/api";
+import { api, adminToken, setAdminToken } from "../services/api";
 import { formatDateTime, formatDuration, formatPct } from "../utils/format";
 
 const STATUS_META = {
@@ -69,6 +69,11 @@ const STATUS_META = {
     dot: "bg-muted",
   },
 };
+
+function adminQuery() {
+  const token = adminToken();
+  return token ? `?token=${encodeURIComponent(token)}` : "";
+}
 
 const PARTICIPANT_STATUS = {
   NOT_STARTED: {
@@ -775,6 +780,8 @@ export default function AdminDashboard() {
   const [snapshot, setSnapshot] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [needsKey, setNeedsKey] = useState(false);
+  const [keyDraft, setKeyDraft] = useState("");
   const [streamState, setStreamState] = useState("connecting");
   const [lastUpdated, setLastUpdated] = useState(null);
   const [qrVisible, setQrVisible] = useState(true);
@@ -796,6 +803,22 @@ export default function AdminDashboard() {
     setToast(message);
     window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(""), 3800);
+  }, []);
+
+  // A public deployment sets ADMIN_TOKEN; accept it from ?key= once, then keep
+  // it in local storage so the URL stays clean.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const key = params.get("key");
+    if (!key) return;
+    setAdminToken(key.trim());
+    params.delete("key");
+    const query = params.toString();
+    window.history.replaceState(
+      {},
+      "",
+      `${window.location.pathname}${query ? `?${query}` : ""}`
+    );
   }, []);
 
   const loadExperiments = useCallback(async () => {
@@ -820,7 +843,9 @@ export default function AdminDashboard() {
     setLoading(true);
     loadExperiments()
       .catch((err) => {
-        if (!cancelled) setError(err?.message || "Could not reach the admin API.");
+        if (cancelled) return;
+        if (err?.status === 401) setNeedsKey(true);
+        else setError(err?.message || "Could not reach the admin API.");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -844,7 +869,9 @@ export default function AdminDashboard() {
         completedRef.current = payload.counts?.completed || 0;
       })
       .catch((err) => {
-        if (!cancelled) setError(err?.message || "Could not load this round.");
+        if (cancelled) return;
+        if (err?.status === 401) setNeedsKey(true);
+        else setError(err?.message || "Could not load this round.");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -870,10 +897,10 @@ export default function AdminDashboard() {
       if (configured) {
         const parsed = new URL(configured, window.location.href);
         parsed.protocol = parsed.protocol === "https:" ? "wss:" : "ws:";
-        url = `${parsed.origin}/ws/admin/experiments/${selectedId}`;
+        url = `${parsed.origin}/ws/admin/experiments/${selectedId}${adminQuery()}`;
       } else {
         const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-        url = `${protocol}://${window.location.host}/ws/admin/experiments/${selectedId}`;
+        url = `${protocol}://${window.location.host}/ws/admin/experiments/${selectedId}${adminQuery()}`;
       }
       socket = new WebSocket(url);
       socket.onopen = () => setStreamState("live");
@@ -1052,7 +1079,8 @@ export default function AdminDashboard() {
       if (message) showToast(message);
       return payload;
     } catch (err) {
-      setError(err?.message || "The action could not be completed.");
+      if (err?.status === 401) setNeedsKey(true);
+      else setError(err?.message || "The action could not be completed.");
       return null;
     } finally {
       setBusy("");
@@ -1142,6 +1170,45 @@ export default function AdminDashboard() {
   const progressPct = counts.joined
     ? Math.round((totalCompleted / counts.joined) * 100)
     : 0;
+
+  if (needsKey) {
+    return (
+      <div className="grain grid min-h-dvh place-items-center bg-ink px-5 text-paper">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!keyDraft.trim()) return;
+            setAdminToken(keyDraft.trim());
+            window.location.reload();
+          }}
+          className="w-full max-w-md rounded-[1.8rem] border border-paper/12 bg-[#0d100c] p-7"
+        >
+          <Brand />
+          <h1 className="mt-7 font-display text-3xl font-medium tracking-[-0.04em]">
+            Organizer key
+          </h1>
+          <p className="mt-2 text-xs leading-5 text-paper/45">
+            This deployment is public, so the control room is locked. Enter the
+            key configured as <span className="font-mono text-paper/70">ADMIN_TOKEN</span>.
+          </p>
+          <input
+            type="password"
+            value={keyDraft}
+            onChange={(event) => setKeyDraft(event.target.value)}
+            placeholder="Organizer key"
+            autoFocus
+            className="mt-5 w-full rounded-xl border border-paper/15 bg-ink px-3.5 py-2.5 text-sm text-paper outline-none transition focus:border-lime/50"
+          />
+          <button
+            type="submit"
+            className="mt-4 w-full rounded-xl bg-lime px-4 py-3 text-xs font-bold uppercase tracking-[0.12em] text-ink transition hover:bg-paper"
+          >
+            Unlock control room
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="grain relative min-h-dvh overflow-hidden bg-ink text-paper">

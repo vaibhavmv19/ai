@@ -10,22 +10,46 @@ from sqlalchemy.orm import Session as DbSession, sessionmaker
 from backend.models import Base
 
 
-def create_engine_for(db_path: Path) -> Engine:
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(
-        f"sqlite:///{db_path.as_posix()}",
-        connect_args={"check_same_thread": False},
+def create_engine_for(target: Path | str) -> Engine:
+    """Build an engine for a local SQLite file or a hosted database URL."""
+
+    if isinstance(target, Path):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        url = f"sqlite:///{target.as_posix()}"
+    else:
+        url = str(target)
+
+    if not url.startswith(("sqlite:", "postgresql", "mysql")):
+        path = Path(url)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        url = f"sqlite:///{path.as_posix()}"
+
+    if url.startswith("sqlite:"):
+        engine = create_engine(
+            url,
+            connect_args={"check_same_thread": False},
+            future=True,
+        )
+
+        @event.listens_for(engine, "connect")
+        def set_sqlite_pragma(dbapi_connection, _connection_record):
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.close()
+
+        return engine
+
+    # Hosted Postgres (Vercel + Neon/Supabase). Serverless instances are short
+    # lived, so keep the pool small and recycle stale connections.
+    return create_engine(
+        url,
+        pool_pre_ping=True,
+        pool_size=2,
+        max_overflow=2,
+        pool_recycle=300,
         future=True,
     )
-
-    @event.listens_for(engine, "connect")
-    def set_sqlite_pragma(dbapi_connection, _connection_record):
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.execute("PRAGMA journal_mode=WAL")
-        cursor.close()
-
-    return engine
 
 
 def create_session_factory(engine: Engine) -> sessionmaker[DbSession]:

@@ -17,10 +17,14 @@ from backend.video_discovery import seed_videos
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
-    settings.videos_dir.mkdir(parents=True, exist_ok=True)
-    settings.db_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        settings.videos_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:  # read-only filesystem on a serverless host
+        pass
 
-    engine = create_engine_for(settings.db_path)
+    engine = create_engine_for(settings.resolved_database_url)
+    if not settings.database_url:
+        settings.db_path.parent.mkdir(parents=True, exist_ok=True)
     session_factory = create_session_factory(engine)
 
     @asynccontextmanager
@@ -69,11 +73,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin.router)
     app.include_router(admin.ws_router)
 
-    app.mount(
-        "/videos",
-        StaticFiles(directory=str(settings.videos_dir)),
-        name="videos",
-    )
+    if settings.videos_dir.exists():
+        app.mount(
+            "/videos",
+            StaticFiles(directory=str(settings.videos_dir)),
+            name="videos",
+        )
 
     @app.get("/api/health")
     def health():

@@ -15,6 +15,7 @@ from fastapi import (
 from sqlalchemy import desc, distinct, func, select
 from sqlalchemy.orm import Session as DbSession
 
+from backend.auth import require_admin, socket_is_admin
 from backend.database import get_db
 from backend.intelligence.engine import build_prediction_timeline
 from backend.intelligence.feature_engineering import build_features
@@ -392,7 +393,7 @@ def admin_sessions(db: DbSession = Depends(get_db)):
     }
 
 
-@router.get("/api/admin/live/{session_id}")
+@router.get("/api/admin/live/{session_id}", dependencies=[Depends(require_admin)])
 def admin_live(session_id: str, db: DbSession = Depends(get_db)):
     session = get_session_or_404(db, session_id)
     return build_analytics(db, session)
@@ -401,6 +402,10 @@ def admin_live(session_id: str, db: DbSession = Depends(get_db)):
 @router.websocket("/ws/admin/{session_id}")
 async def admin_live_socket(websocket: WebSocket, session_id: str):
     await websocket.accept()
+    if socket_is_admin(websocket) is False:
+        await websocket.send_json({"error": "Organizer key required."})
+        await websocket.close(code=4401)
+        return
     factory = websocket.app.state.session_factory
     last_payload: str | None = None
     try:
