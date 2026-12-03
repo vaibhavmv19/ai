@@ -21,12 +21,12 @@ from backend.experiment_service import (
     build_experiment_results,
     build_experiment_snapshot,
     build_participant_result,
+    create_participant_slot,
     ensure_default_experiment,
     experiment_list_item,
     generate_code,
     get_experiment_or_404,
     participant_invite,
-    register_participant,
     resolve_public_base,
 )
 from backend.models import Experiment, ExperimentState, ParticipantSession
@@ -120,7 +120,7 @@ def create_participant_invite(
 ):
     """Pre-create the next participant slot and return its own join URL/QR."""
     experiment = _experiment_or_404(db, experiment_id)
-    participant, _token, _created = register_participant(db, experiment)
+    participant = create_participant_slot(db, experiment)
     invite = participant_invite(experiment, participant, _public_base(request))
     invite["experiment_id"] = experiment.id
     invite["experiment_code"] = experiment.code

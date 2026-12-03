@@ -215,6 +215,59 @@ def _next_participant_number(db: DbSession, experiment: Experiment) -> int:
     return max(highest, int(experiment.participant_counter or 0)) + 1
 
 
+def _allocate_participant(
+    db: DbSession, experiment: Experiment, token: str
+) -> ParticipantSession | None:
+    """Insert one participant slot. The caller holds the per-round join lock."""
+
+    for _ in range(3):
+        number = _next_participant_number(db, experiment)
+        participant = ParticipantSession(
+            id=str(uuid.uuid4()),
+            experiment_id=experiment.id,
+            participant_number=number,
+            display_name=f"Participant {number:02d}",
+            client_token=token,
+            created_at=utcnow(),
+            status=SessionState.NOT_STARTED,
+            video_order=[],
+            current_index=0,
+        )
+        experiment.participant_counter = number
+        db.add(participant)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            db.refresh(experiment)
+            continue
+        db.refresh(participant)
+        return participant
+    return None
+
+
+def create_participant_slot(
+    db: DbSession, experiment: Experiment
+) -> ParticipantSession:
+    """Pre-create a fresh NOT_STARTED slot for its own per-participant QR code.
+
+    The round status is ignored on purpose: organizers must be able to print or
+    hand out participant QR codes while the round is still a draft, paused or
+    closed. The slot only becomes a live session once the round is active.
+    """
+
+    token = secrets.token_urlsafe(32)
+    with _join_lock(experiment.id):
+        db.refresh(experiment)
+        participant = _allocate_participant(db, experiment, token)
+    if participant is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Could not allocate a participant slot. Please try again.",
+        )
+    return participant
+
+
 def register_participant(
     db: DbSession,
     experiment: Experiment,
@@ -270,36 +323,8 @@ def register_participant(
                 },
             )
 
-        for _ in range(3):
-            number = _next_participant_number(db, experiment)
-            participant = ParticipantSession(
-                id=str(uuid.uuid4()),
-                experiment_id=experiment.id,
-                participant_number=number,
-                display_name=f"Participant {number:02d}",
-                client_token=token,
-                created_at=utcnow(),
-                status=SessionState.NOT_STARTED,
-                video_order=[],
-                current_index=0,
-            )
-            experiment.participant_counter = number
-            db.add(participant)
-            try:
-                db.commit()
-            except IntegrityError:
-                db.rollback()
-                db.refresh(experiment)
-                existing = db.scalar(
-                    select(ParticipantSession).where(
-                        ParticipantSession.experiment_id == experiment.id,
-                        ParticipantSession.client_token == token,
-                    )
-                )
-                if existing is not None:
-                    return existing, token, False
-                continue
-            db.refresh(participant)
+        participant = _allocate_participant(db, experiment, token)
+        if participant is not None:
             return participant, token, True
 
     raise HTTPException(

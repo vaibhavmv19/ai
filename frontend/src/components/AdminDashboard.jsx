@@ -372,7 +372,7 @@ function QrPanel({
           <button
             type="button"
             onClick={onGenerateInvite}
-            disabled={generating || status !== "ACTIVE"}
+            disabled={generating || status === "CLOSED"}
             className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-sky/25 bg-sky/[0.06] px-3 py-2.5 text-[9px] font-semibold uppercase tracking-[0.13em] text-sky transition hover:bg-sky/[0.12] disabled:opacity-35"
           >
             {generating ? (
@@ -1315,92 +1315,7 @@ export default function AdminDashboard() {
               />
             </div>
 
-            <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(320px,0.75fr)]">
-              <section className="rounded-[1.6rem] border border-paper/12 bg-[#0d100c]/95 p-4 sm:p-5">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2 text-[9px] font-semibold uppercase tracking-[0.18em] text-paper/35">
-                      <Users className="h-3.5 w-3.5 text-lime" />
-                      Live participant progress
-                    </div>
-                    <h2 className="mt-1.5 font-display text-2xl font-medium tracking-[-0.04em]">
-                      Everyone in the room
-                    </h2>
-                  </div>
-                  <div className="flex items-center gap-2 text-[9px] uppercase tracking-[0.12em] text-paper/28">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-1.5 w-1.5 rounded-full bg-lime" />
-                      Result ready
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-1.5 w-1.5 rounded-full bg-sky" />
-                      Watching
-                    </span>
-                  </div>
-                </div>
-
-                {participants.length === 0 ? (
-                  <div className="mt-5 rounded-2xl border border-dashed border-paper/12 px-5 py-16 text-center">
-                    <QrCode className="mx-auto h-7 w-7 text-paper/20" />
-                    <p className="mt-3 text-xs font-semibold text-paper/45">
-                      Waiting for the first scan.
-                    </p>
-                    <p className="mt-1 text-[10px] leading-4 text-paper/25">
-                      The QR code on the right is unique to this round. Every scan
-                      appears here as Participant 01, 02, 03…
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="mt-4 hidden overflow-x-auto md:block">
-                      <table className="w-full border-collapse text-left">
-                        <thead>
-                          <tr className="border-b border-paper/10 text-[8px] uppercase tracking-[0.14em] text-paper/30">
-                            <th className="px-3 py-2 font-semibold">Participant</th>
-                            <th className="px-3 py-2 font-semibold">Progress</th>
-                            <th className="px-3 py-2 font-semibold">Clip</th>
-                            <th className="px-3 py-2 font-semibold">Status</th>
-                            <th className="px-3 py-2 font-semibold">Watch</th>
-                            <th className="px-3 py-2 font-semibold">Interactions</th>
-                            <th className="px-3 py-2 font-semibold">Result</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {participants.map((row) => (
-                            <ParticipantRow
-                              key={row.id}
-                              row={row}
-                              onOpen={setResultParticipantId}
-                            />
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    <div className="mt-4 space-y-2.5 md:hidden">
-                      {participants.map((row) => (
-                        <ParticipantCard
-                          key={row.id}
-                          row={row}
-                          onOpen={setResultParticipantId}
-                        />
-                      ))}
-                    </div>
-                  </>
-                )}
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-paper/[0.07] pt-3 text-[9px] uppercase tracking-[0.12em] text-paper/25">
-                  <span className="inline-flex items-center gap-1.5">
-                    <LockKeyhole className="h-3 w-3" />
-                    Individual predictions stay hidden until completion
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <RefreshCw className="h-3 w-3" />
-                    {streamState === "live" ? "WebSocket live" : "4s polling"}
-                  </span>
-                </div>
-              </section>
-
+            <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(320px,0.9fr)]">
               <div className="space-y-4">
                 <QrPanel
                   snapshot={snapshot}
