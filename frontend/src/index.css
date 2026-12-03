@@ -1,0 +1,218 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --ink: #080a08;
+  --paper: #f3efe4;
+  --lime: #d8ff63;
+  --coral: #ff7a59;
+  --sky: #8ed8ff;
+  --line: rgba(243, 239, 228, 0.13);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--ink);
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: "Manrope Variable", "Manrope", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+#root {
+  min-height: 100dvh;
+}
+
+::selection {
+  background: var(--lime);
+  color: var(--ink);
+}
+
+button,
+a,
+input {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 3px;
+}
+
+/* Utility surfaces */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.font-display {
+  font-family: "Space Grotesk Variable", "Space Grotesk", system-ui, sans-serif;
+  letter-spacing: -0.04em;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.hairline {
+  border-color: var(--line);
+}
+
+.glass {
+  background: rgba(15, 18, 15, 0.66);
+  border: 1px solid rgba(243, 239, 228, 0.11);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.glass-light {
+  background: rgba(243, 239, 228, 0.055);
+  border: 1px solid rgba(243, 239, 228, 0.12);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.grid-lines {
+  background-image:
+    linear-gradient(rgba(243, 239, 228, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(243, 239, 228, 0.055) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+.dot-grid {
+  background-image: radial-gradient(rgba(243, 239, 228, 0.14) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.grain {
+  position: relative;
+  isolation: isolate;
+}
+.grain::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  opacity: 0.045;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+}
+
+.ambient-orb {
+  filter: blur(70px);
+  opacity: 0.32;
+  border-radius: 9999px;
+  position: absolute;
+  pointer-events: none;
+}
+
+.stage-shadow {
+  box-shadow:
+    0 0 0 1px rgba(243, 239, 228, 0.12),
+    0 45px 140px -30px rgba(0, 0, 0, 0.92);
+}
+
+.hide-native-video::-webkit-media-controls {
+  display: none !important;
+}
+
+.text-gradient-lime {
+  background: linear-gradient(100deg, #f3efe4 10%, #d8ff63 52%, #8ed8ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.paper-noise {
+  background-image:
+    radial-gradient(circle at 20% 10%, rgba(216, 255, 99, 0.1), transparent 32%),
+    radial-gradient(circle at 90% 80%, rgba(142, 216, 255, 0.09), transparent 30%);
+}
+
+.chart-tooltip {
+  background: #11140f !important;
+  border: 1px solid rgba(243, 239, 228, 0.16) !important;
+  border-radius: 12px !important;
+  color: #f3efe4 !important;
+  font-size: 12px !important;
+}
+
+.recharts-cartesian-axis-tick-value {
+  fill: #929a8d;
+  font-size: 11px;
+}
+
+.recharts-default-tooltip {
+  background: #11140f !important;
+  border: 1px solid rgba(243, 239, 228, 0.16) !important;
+  border-radius: 12px !important;
+}
+
+/* Video reveal */
+.video-fade {
+  animation: videoFade 0.8s ease both;
+}
+
+@keyframes videoFade {
+  from {
+    opacity: 0;
+    transform: scale(1.025);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes scanline {
+  0% {
+    top: -20%;
+  }
+  100% {
+    top: 120%;
+  }
+}
+
+.scanline::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 18%;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(216, 255, 99, 0.055),
+    transparent
+  );
+  animation: scanline 7s linear infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
