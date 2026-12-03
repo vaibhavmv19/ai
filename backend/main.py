@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import traceback
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -7,6 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 
 from backend.config import Settings
 from backend.database import create_engine_for, create_session_factory, init_db
@@ -17,6 +19,7 @@ from backend.video_discovery import seed_videos
 
 def frontend_dist_index(settings: Settings) -> Path:
     return settings.frontend_dist / "index.html"
+
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -36,13 +39,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        init_db(engine)
-        db = session_factory()
         try:
-            seed_videos(db, settings.videos_dir)
-            ensure_default_experiment(db)
-        finally:
-            db.close()
+            init_db(engine)
+            db = session_factory()
+            try:
+                seed_videos(db, settings.videos_dir)
+                ensure_default_experiment(db)
+            finally:
+                db.close()
+        except Exception:
+            # Keep serving so /api/health can report what is wrong instead of
+            # the host answering every request with an opaque invocation error.
+            traceback.print_exc()
         yield
         engine.dispose()
 
@@ -89,13 +97,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/health")
     def health():
-        return {
+        from backend.startup_report import redact
+
+        payload = {
             "status": "ok",
             "service": "behavioral-ai",
             "version": "1.0.0",
             "database": "postgres" if settings.database_url else "sqlite",
+            "database_ok": True,
             "frontend_built": frontend_dist_index(settings).exists(),
         }
+        try:
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+        except Exception as exc:
+            payload["status"] = "degraded"
+            payload["database_ok"] = False
+            payload["database_error"] = redact(f"{type(exc).__name__}: {exc}")
+        return payload
 
     frontend_dist: Path = settings.frontend_dist
     if frontend_dist.exists() and (frontend_dist / "index.html").exists():
@@ -124,4 +143,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
-app = create_app()
+try:
+    app = create_app()
+except Exception as startup_error:  # pragma: no cover - broken deployment
+    traceback.print_exc()
+    from backend.startup_report import degraded_app
+
+    app = degraded_app(startup_error)

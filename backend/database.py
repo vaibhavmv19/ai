@@ -64,6 +64,7 @@ def create_engine_for(target: Path | str) -> Engine:
         max_overflow=2,
         pool_recycle=300,
         future=True,
+        connect_args={"connect_timeout": 10},
     )
 
 
