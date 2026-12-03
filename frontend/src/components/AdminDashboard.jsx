@@ -243,9 +243,7 @@ function QrPanel({
               Scan to join
             </p>
             <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-lime/70">
-              {invite
-                ? `${invite.display_name} \u00b7 one scan`
-                : "Shared round code"}
+              {invite ? "New participant QR" : "Shared round code"}
             </p>
           </div>
           <StatusPill status={status} />
@@ -283,11 +281,27 @@ function QrPanel({
 
           <div className="min-w-0 text-center sm:text-left xl:text-center">
             <p className="text-[9px] uppercase tracking-[0.18em] text-paper/30">
-              Join code
+              {invite ? "Participant code" : "Join code"}
             </p>
-            <p className="mt-1 font-mono text-[30px] font-semibold tracking-[0.18em] text-paper">
-              {experiment?.code || "—"}
+            <p
+              className={clsx(
+                "mt-1 font-semibold text-paper",
+                invite
+                  ? "font-display text-[26px] leading-tight tracking-[-0.03em]"
+                  : "font-mono text-[30px] tracking-[0.18em]"
+              )}
+            >
+              {invite ? invite.display_name : experiment?.code || "—"}
             </p>
+            {invite ? (
+              <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.14em] text-paper/30">
+                {invite.invite_token
+                  ? `ref ${invite.invite_token.slice(0, 6)}`
+                  : "one scan"}
+                {" \u00b7 round "}
+                {experiment?.code}
+              </p>
+            ) : null}
             {qrError ? (
               <p className="mt-2 text-[10px] leading-4 text-coral">{qrError}</p>
             ) : null}

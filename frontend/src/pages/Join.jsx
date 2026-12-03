@@ -108,9 +108,11 @@ export default function Join() {
 
   useEffect(() => {
     register();
-    // The join token is stable, so this is safe to retry.
+    // The join token is stable, so this is safe to retry. The invite token is a
+    // dependency too, so opening a second participant QR in the same tab
+    // switches to that participant instead of resuming the previous one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code]);
+  }, [code, inviteToken]);
 
   async function begin() {
     if (!consent || starting || !participant) return;
