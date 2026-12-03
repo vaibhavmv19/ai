@@ -220,8 +220,12 @@ function QrPanel({
   const experiment = snapshot?.experiment;
   const status = experiment?.status;
   const joinUrl = experiment?.join_url;
+  // The big QR always targets the newest per-participant slot when one exists,
+  // so scanning it never falls back to the shared round code.
+  const activeUrl = invite?.join_url || joinUrl;
+  const activeQr = invite && inviteQr ? inviteQr : qrDataUrl;
   const loopbackJoin = Boolean(
-    joinUrl && /\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/)/i.test(joinUrl)
+    activeUrl && /\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/)/i.test(activeUrl)
   );
   const meta = STATUS_META[status] || STATUS_META.DRAFT;
 
@@ -238,17 +242,26 @@ function QrPanel({
             <p className="mt-1.5 font-display text-2xl font-medium tracking-[-0.04em]">
               Scan to join
             </p>
+            <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-lime/70">
+              {invite
+                ? `${invite.display_name} \u00b7 one scan`
+                : "Shared round code"}
+            </p>
           </div>
           <StatusPill status={status} />
         </div>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-[auto_1fr] sm:items-center xl:grid-cols-1">
           <div className="relative mx-auto w-full max-w-[260px]">
-            {visible && qrDataUrl ? (
+            {visible && activeQr ? (
               <div className="overflow-hidden rounded-2xl border border-paper/15 bg-white p-3 shadow-[0_16px_50px_rgba(0,0,0,0.35)]">
                 <img
-                  src={qrDataUrl}
-                  alt={`QR code for experiment ${experiment?.code || ""}`}
+                  src={activeQr}
+                  alt={
+                    invite
+                      ? `QR code for ${invite.display_name || "the next participant"}`
+                      : `QR code for experiment ${experiment?.code || ""}`
+                  }
                   className="aspect-square w-full"
                 />
               </div>
@@ -279,7 +292,7 @@ function QrPanel({
               <p className="mt-2 text-[10px] leading-4 text-coral">{qrError}</p>
             ) : null}
             <p className="mt-3 break-all rounded-xl border border-paper/[0.08] bg-black/20 px-3 py-2 text-[10px] leading-4 text-paper/40">
-              {joinUrl || "Generate a round to create a join link."}
+              {activeUrl || "Generate a round to create a join link."}
             </p>
             {loopbackJoin ? (
               <p className="mt-2 rounded-xl border border-amber/20 bg-amber/[0.05] px-3 py-2 text-left text-[9px] leading-4 text-amber/75 sm:text-center xl:text-center">
@@ -301,16 +314,16 @@ function QrPanel({
               </button>
               <button
                 type="button"
-                onClick={onCopy}
-                disabled={!joinUrl}
+                onClick={() => onCopy(activeUrl)}
+                disabled={!activeUrl}
                 className="inline-flex items-center gap-1.5 rounded-full border border-paper/12 px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[0.13em] text-paper/50 transition hover:border-lime/30 hover:text-lime disabled:opacity-30"
               >
                 {copied ? <CheckCircle2 className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                 {copied ? "Copied" : "Copy link"}
               </button>
-              {joinUrl ? (
+              {activeUrl ? (
                 <a
-                  href={joinUrl}
+                  href={activeUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-full border border-paper/12 px-3 py-1.5 text-[9px] font-semibold uppercase tracking-[0.13em] text-paper/50 transition hover:border-sky/30 hover:text-sky"
@@ -334,34 +347,41 @@ function QrPanel({
             </span>
           </div>
 
-          {invite && inviteQr ? (
-            <div className="mt-3 flex items-center gap-3">
-              <img
-                src={inviteQr}
-                alt={`QR code for ${invite.display_name || "the next participant"}`}
-                className="h-24 w-24 shrink-0 rounded-lg bg-white p-1"
-              />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-paper/85">
-                  {invite.display_name}
-                </p>
-                <p className="mt-1 break-all text-[9px] leading-4 text-paper/32">
-                  {invite.join_url}
-                </p>
+          {invite ? (
+            <div className="mt-3">
+              <p className="text-xs font-semibold text-paper/85">
+                {invite.display_name}
+                <span className="ml-2 font-normal text-paper/35">
+                  shown in the QR above
+                </span>
+              </p>
+              <p className="mt-1 break-all text-[9px] leading-4 text-paper/32">
+                {invite.join_url}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => onCopy(invite.join_url)}
-                  className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-paper/12 px-2.5 py-1 text-[8px] font-semibold uppercase tracking-[0.12em] text-paper/45 transition hover:border-lime/30 hover:text-lime"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-paper/12 px-2.5 py-1 text-[8px] font-semibold uppercase tracking-[0.12em] text-paper/45 transition hover:border-lime/30 hover:text-lime"
                 >
                   <Copy className="h-2.5 w-2.5" />
                   Copy invite
                 </button>
+                <a
+                  href={invite.join_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-paper/12 px-2.5 py-1 text-[8px] font-semibold uppercase tracking-[0.12em] text-paper/45 transition hover:border-sky/30 hover:text-sky"
+                >
+                  <ArrowUpRight className="h-2.5 w-2.5" />
+                  Open
+                </a>
               </div>
             </div>
           ) : (
             <p className="mt-2 text-[9px] leading-4 text-paper/32">
               Each code opens one pre-created slot, so every person gets their
-              own QR instead of sharing the room code.
+              own QR instead of sharing the round code.
             </p>
           )}
 
@@ -756,6 +776,7 @@ export default function AdminDashboard() {
   const [showReset, setShowReset] = useState(false);
   const completedRef = useRef(0);
   const toastTimerRef = useRef(null);
+  const pendingInviteRef = useRef(null);
 
   const showToast = useCallback((message) => {
     setToast(message);
@@ -801,6 +822,7 @@ export default function AdminDashboard() {
     setLoading(true);
     setQrDataUrl("");
     setQrError("");
+    setInvite(null);
     completedRef.current = 0;
     loadSnapshot(selectedId)
       .then((payload) => {
@@ -953,6 +975,29 @@ export default function AdminDashboard() {
     };
   }, [invite?.join_url]);
 
+  // Keep the entry QR on a real participant slot instead of the shared round
+  // code: adopt the newest waiting invite, and advance once it is scanned.
+  useEffect(() => {
+    const waiting = snapshot?.invites || [];
+    if (!waiting.length) return;
+    const currentId = invite?.participant_id;
+    if (currentId && pendingInviteRef.current === currentId) {
+      // Keep a freshly generated invite until a snapshot confirms it exists.
+      if (waiting.some((item) => item.participant_id === currentId)) {
+        pendingInviteRef.current = null;
+      } else {
+        return;
+      }
+    }
+    if (
+      currentId &&
+      waiting.some((item) => item.participant_id === currentId)
+    ) {
+      return;
+    }
+    setInvite(waiting[waiting.length - 1]);
+  }, [snapshot?.invites, invite]);
+
   useEffect(() => {
     return () => window.clearTimeout(toastTimerRef.current);
   }, []);
@@ -1055,7 +1100,10 @@ export default function AdminDashboard() {
       () => api.createParticipantInvite(experiment.id),
       "New participant QR created."
     );
-    if (payload?.join_url) setInvite(payload);
+    if (payload?.join_url) {
+      pendingInviteRef.current = payload.participant_id;
+      setInvite(payload);
+    }
   }
 
   async function copyJoinLink(
