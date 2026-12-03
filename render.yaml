@@ -1,0 +1,12 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: behavioral-ai
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: BEHAVIORAL_PUBLIC_URL
+        sync: false
+      - key: BEHAVIORAL_DB_PATH
+        value: data/behavioral.db
