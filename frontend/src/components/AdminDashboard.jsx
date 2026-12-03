@@ -1466,7 +1466,6 @@ export default function AdminDashboard() {
                   inviteQrError={inviteQrError}
                   onGenerateInvite={generateInvite}
                   generating={busy === "invite"}
-                  onCopy={copyJoinLink}
                 />
 
                 <div className="rounded-[1.4rem] border border-paper/10 bg-paper/[0.025] p-5">
