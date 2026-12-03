@@ -1,7 +1,6 @@
 [project]
 name = "behavioral-ai"
 version = "1.0.0"
-description = "Behavioral AI preference-study prototype (FastAPI backend + React study UI)."
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115,<1.0",
@@ -14,12 +13,10 @@ dependencies = [
     "psycopg[binary]>=3.2,<4.0",
 ]
 
-# Vercel: the FastAPI app in main.py is the deployment. This build hook
-# compiles frontend/dist; without it the study UI would not be served.
+# The FastAPI app in main.py is the Vercel deployment; this hook compiles
+# frontend/dist, which the app serves and Vercel promotes to the CDN.
 [tool.vercel.scripts]
 build = "python build_vercel.py"
 
-# Serve /videos and /assets from the CDN even though the app has top-level
-# CORS middleware (which otherwise keeps static mounts inside the function).
 [tool.vercel.fastapi.static]
 cdn = true
