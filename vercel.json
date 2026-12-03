@@ -1,9 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "cd frontend && npm ci && npm run build",
   "functions": {
     "main.py": {
-      "maxDuration": 300
+      "maxDuration": 300,
+      "excludeFiles": "{frontend/src/**,frontend/node_modules/**,backend/tests/**,scripts/**,**/__pycache__/**,**/*.pyc,**/*.pyo}"
     }
   }
 }
