@@ -77,6 +77,8 @@ def _migrate_multi_participant_columns(connection) -> None:
         ("sessions", "participant_number", "INTEGER"),
         ("sessions", "display_name", "VARCHAR(64)"),
         ("sessions", "client_token", "VARCHAR(80)"),
+        ("sessions", "invite_slot", "BOOLEAN NOT NULL DEFAULT 0"),
+        ("sessions", "invite_claimed_at", "DATETIME"),
         ("events", "experiment_id", "INTEGER"),
     ]
     for table, column, ddl in additions:

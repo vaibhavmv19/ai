@@ -88,6 +88,11 @@ class ParticipantSession(Base):
     participant_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     display_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
     client_token: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # True only for slots pre-created by the organizer's per-participant button.
+    invite_slot: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    invite_claimed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(

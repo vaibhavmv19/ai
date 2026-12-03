@@ -993,8 +993,12 @@ export default function AdminDashboard() {
   // code: adopt the newest waiting invite, and advance once it is scanned.
   useEffect(() => {
     const waiting = snapshot?.invites || [];
-    if (!waiting.length) return;
     const currentId = invite?.participant_id;
+    if (!waiting.length) {
+      // A slot that was scanned (or started) is no longer offered to anyone.
+      if (currentId && pendingInviteRef.current !== currentId) setInvite(null);
+      return;
+    }
     if (currentId && pendingInviteRef.current === currentId) {
       // Keep a freshly generated invite until a snapshot confirms it exists.
       if (waiting.some((item) => item.participant_id === currentId)) {

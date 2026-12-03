@@ -216,7 +216,11 @@ def _next_participant_number(db: DbSession, experiment: Experiment) -> int:
 
 
 def _allocate_participant(
-    db: DbSession, experiment: Experiment, token: str
+    db: DbSession,
+    experiment: Experiment,
+    token: str,
+    *,
+    invite_slot: bool = False,
 ) -> ParticipantSession | None:
     """Insert one participant slot. The caller holds the per-round join lock."""
 
@@ -228,6 +232,7 @@ def _allocate_participant(
             participant_number=number,
             display_name=f"Participant {number:02d}",
             client_token=token,
+            invite_slot=invite_slot,
             created_at=utcnow(),
             status=SessionState.NOT_STARTED,
             video_order=[],
@@ -259,13 +264,25 @@ def create_participant_slot(
     token = secrets.token_urlsafe(32)
     with _join_lock(experiment.id):
         db.refresh(experiment)
-        participant = _allocate_participant(db, experiment, token)
+        participant = _allocate_participant(
+            db, experiment, token, invite_slot=True
+        )
     if participant is None:
         raise HTTPException(
             status_code=503,
             detail="Could not allocate a participant slot. Please try again.",
         )
     return participant
+
+
+def _claim_invite_slot(db: DbSession, participant: ParticipantSession) -> None:
+    """Mark a pre-created slot as scanned so it stops being handed out again."""
+
+    if not participant.invite_slot or participant.invite_claimed_at is not None:
+        return
+    participant.invite_claimed_at = utcnow()
+    db.commit()
+    db.refresh(participant)
 
 
 def register_participant(
@@ -289,6 +306,7 @@ def register_participant(
         )
     )
     if existing is not None:
+        _claim_invite_slot(db, existing)
         return existing, token, False
 
     if experiment.status != ExperimentState.ACTIVE:
@@ -554,6 +572,8 @@ def build_experiment_snapshot(
         participant_invite(experiment, participant, join_base)
         for participant in participants
         if participant.client_token
+        and participant.invite_slot
+        and participant.invite_claimed_at is None
         and session_state(participant) == SessionState.NOT_STARTED
     ]
     return {
