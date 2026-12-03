@@ -15,6 +15,10 @@ from backend.routes import admin, analytics, events, join, predictions, sessions
 from backend.video_discovery import seed_videos
 
 
+def frontend_dist_index(settings: Settings) -> Path:
+    return settings.frontend_dist / "index.html"
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     try:
@@ -24,7 +28,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     engine = create_engine_for(settings.resolved_database_url)
     if not settings.database_url:
-        settings.db_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            settings.db_path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:  # read-only filesystem on a serverless host
+            pass
     session_factory = create_session_factory(engine)
 
     @asynccontextmanager
@@ -86,6 +93,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "status": "ok",
             "service": "behavioral-ai",
             "version": "1.0.0",
+            "database": "postgres" if settings.database_url else "sqlite",
+            "frontend_built": frontend_dist_index(settings).exists(),
         }
 
     frontend_dist: Path = settings.frontend_dist

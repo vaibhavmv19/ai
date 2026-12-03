@@ -10,18 +10,27 @@ from sqlalchemy.orm import Session as DbSession, sessionmaker
 from backend.models import Base
 
 
+def _ensure_parent(path: Path) -> None:
+    """Create the directory holding a SQLite file, ignoring read-only hosts."""
+
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+
+
 def create_engine_for(target: Path | str) -> Engine:
     """Build an engine for a local SQLite file or a hosted database URL."""
 
     if isinstance(target, Path):
-        target.parent.mkdir(parents=True, exist_ok=True)
+        _ensure_parent(target)
         url = f"sqlite:///{target.as_posix()}"
     else:
         url = str(target)
 
     if not url.startswith(("sqlite:", "postgresql", "mysql")):
         path = Path(url)
-        path.parent.mkdir(parents=True, exist_ok=True)
+        _ensure_parent(path)
         url = f"sqlite:///{path.as_posix()}"
 
     if url.startswith("sqlite:"):
@@ -33,10 +42,16 @@ def create_engine_for(target: Path | str) -> Engine:
 
         @event.listens_for(engine, "connect")
         def set_sqlite_pragma(dbapi_connection, _connection_record):
+            # WAL needs a writable directory; a read-only host falls back to
+            # the default journal instead of failing every connection.
             cursor = dbapi_connection.cursor()
-            cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.execute("PRAGMA journal_mode=WAL")
-            cursor.close()
+            try:
+                cursor.execute("PRAGMA foreign_keys=ON")
+                cursor.execute("PRAGMA journal_mode=WAL")
+            except Exception:
+                pass
+            finally:
+                cursor.close()
 
         return engine
 

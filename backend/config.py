@@ -1,11 +1,35 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def is_serverless() -> bool:
+    """True on Vercel, where only /tmp is writable."""
+
+    return bool(os.getenv("VERCEL"))
+
+
+def default_db_path() -> Path:
+    """Where the SQLite file lives when no DATABASE_URL is configured.
+
+    A Vercel deployment is read-only outside /tmp, so the project data
+    directory cannot be created there. /tmp keeps the app booting (data does
+    not survive between instances), which is why DATABASE_URL is required for
+    a real study.
+    """
+
+    override = os.getenv("BEHAVIORAL_DB_PATH", "").strip()
+    if override:
+        return Path(override).resolve()
+    if is_serverless():
+        return Path(tempfile.gettempdir()) / "behavioral.db"
+    return PROJECT_ROOT / "data" / "behavioral.db"
 
 
 def _normalise_database_url(value: str) -> str | None:
@@ -34,9 +58,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
-        db_path = Path(
-            os.getenv("BEHAVIORAL_DB_PATH", str(PROJECT_ROOT / "data" / "behavioral.db"))
-        ).resolve()
+        db_path = default_db_path()
         videos_dir = Path(
             os.getenv("BEHAVIORAL_VIDEOS_DIR", str(PROJECT_ROOT / "videos"))
         ).resolve()
