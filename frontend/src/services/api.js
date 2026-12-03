@@ -217,6 +217,12 @@ export const api = {
       body: JSON.stringify(title ? { title } : {}),
     }),
 
+  createParticipantInvite: (experimentId) =>
+    request(
+      `/api/admin/experiments/${encodeURIComponent(experimentId)}/invite`,
+      { method: "POST" }
+    ),
+
   getAdminExperiment: (experimentId) =>
     request(
       `/api/admin/experiments/${encodeURIComponent(experimentId)}`

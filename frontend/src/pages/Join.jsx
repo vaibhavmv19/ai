@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Activity,
   ArrowRight,
@@ -55,6 +55,9 @@ function routeFor(participant) {
 export default function Join() {
   const { code } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // Per-participant QR links carry their own slot token.
+  const inviteToken = searchParams.get("invite");
   const [info, setInfo] = useState(null);
   const [participant, setParticipant] = useState(null);
   const [consent, setConsent] = useState(false);
@@ -70,7 +73,7 @@ export default function Join() {
     setBlocked("");
     try {
       const memory = joinMemory(code);
-      const token = memory?.token || clientToken();
+      const token = inviteToken || memory?.token || clientToken();
       const [infoData, joinData] = await Promise.all([
         api.getJoinInfo(code),
         api.joinExperiment(code, token),

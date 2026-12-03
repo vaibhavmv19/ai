@@ -26,6 +26,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  UserRound,
   Users,
   Wifi,
   WifiOff,
@@ -209,6 +210,12 @@ function QrPanel({
   qrError,
   busy,
   onStart,
+  invites = [],
+  invite,
+  inviteQr,
+  inviteQrError,
+  onGenerateInvite,
+  generating,
 }) {
   const experiment = snapshot?.experiment;
   const status = experiment?.status;
@@ -314,6 +321,67 @@ function QrPanel({
               ) : null}
             </div>
           </div>
+        </div>
+
+        <div className="mt-4 rounded-2xl border border-paper/10 bg-black/20 p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-[9px] font-semibold uppercase tracking-[0.18em] text-paper/40">
+              <UserRound className="h-3.5 w-3.5 text-sky" />
+              Per-participant QR
+            </span>
+            <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-paper/28">
+              {invites.length} waiting
+            </span>
+          </div>
+
+          {invite && inviteQr ? (
+            <div className="mt-3 flex items-center gap-3">
+              <img
+                src={inviteQr}
+                alt={`QR code for ${invite.display_name || "the next participant"}`}
+                className="h-24 w-24 shrink-0 rounded-lg bg-white p-1"
+              />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-paper/85">
+                  {invite.display_name}
+                </p>
+                <p className="mt-1 break-all text-[9px] leading-4 text-paper/32">
+                  {invite.join_url}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onCopy(invite.join_url)}
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-paper/12 px-2.5 py-1 text-[8px] font-semibold uppercase tracking-[0.12em] text-paper/45 transition hover:border-lime/30 hover:text-lime"
+                >
+                  <Copy className="h-2.5 w-2.5" />
+                  Copy invite
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="mt-2 text-[9px] leading-4 text-paper/32">
+              Each code opens one pre-created slot, so every person gets their
+              own QR instead of sharing the room code.
+            </p>
+          )}
+
+          {inviteQrError ? (
+            <p className="mt-2 text-[10px] leading-4 text-coral">{inviteQrError}</p>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={onGenerateInvite}
+            disabled={generating || status !== "ACTIVE"}
+            className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-sky/25 bg-sky/[0.06] px-3 py-2.5 text-[9px] font-semibold uppercase tracking-[0.13em] text-sky transition hover:bg-sky/[0.12] disabled:opacity-35"
+          >
+            {generating ? (
+              <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Plus className="h-3.5 w-3.5" />
+            )}
+            {generating ? "Creating slot" : "Generate next participant QR"}
+          </button>
         </div>
 
         {status === "DRAFT" ? (
@@ -678,6 +746,9 @@ export default function AdminDashboard() {
   const [qrVisible, setQrVisible] = useState(true);
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [qrError, setQrError] = useState("");
+  const [invite, setInvite] = useState(null);
+  const [inviteQr, setInviteQr] = useState("");
+  const [inviteQrError, setInviteQrError] = useState("");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState("");
   const [toast, setToast] = useState("");
@@ -856,6 +927,32 @@ export default function AdminDashboard() {
     };
   }, [qrVisible, snapshot?.experiment?.join_url]);
 
+  // Render the QR for the most recently generated participant invite.
+  useEffect(() => {
+    if (!invite?.join_url) {
+      setInviteQr("");
+      return undefined;
+    }
+    let cancelled = false;
+    setInviteQrError("");
+    QRCode.toDataURL(invite.join_url, {
+      width: 480,
+      margin: 1,
+      errorCorrectionLevel: "M",
+      color: { dark: "#0b100a", light: "#ffffff" },
+    })
+      .then((dataUrl) => {
+        if (!cancelled) setInviteQr(dataUrl);
+      })
+      .catch(() => {
+        if (!cancelled)
+          setInviteQrError("Could not render this QR. Use the invite link.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [invite?.join_url]);
+
   useEffect(() => {
     return () => window.clearTimeout(toastTimerRef.current);
   }, []);
@@ -951,8 +1048,20 @@ export default function AdminDashboard() {
     if (payload) setShowReset(false);
   }
 
-  async function copyJoinLink() {
-    const url = snapshot?.experiment?.join_url;
+  async function generateInvite() {
+    if (!experiment || busy) return;
+    const payload = await runAction(
+      "invite",
+      () => api.createParticipantInvite(experiment.id),
+      "New participant QR created."
+    );
+    if (payload?.join_url) setInvite(payload);
+  }
+
+  async function copyJoinLink(
+    explicitUrl = snapshot?.experiment?.join_url,
+  ) {
+    const url = explicitUrl;
     if (!url) return;
     try {
       await navigator.clipboard.writeText(url);
@@ -1303,6 +1412,13 @@ export default function AdminDashboard() {
                   qrError={qrError}
                   busy={busy === "start"}
                   onStart={startRound}
+                  invites={snapshot?.invites || []}
+                  invite={invite}
+                  inviteQr={inviteQr}
+                  inviteQrError={inviteQrError}
+                  onGenerateInvite={generateInvite}
+                  generating={busy === "invite"}
+                  onCopy={copyJoinLink}
                 />
 
                 <div className="rounded-[1.4rem] border border-paper/10 bg-paper/[0.025] p-5">

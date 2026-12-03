@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import secrets
+import socket
 import threading
 import uuid
 from urllib.parse import urlsplit
@@ -59,6 +60,39 @@ def _join_lock(experiment_id: int) -> threading.Lock:
         return lock
 
 
+def lan_address() -> str | None:
+    """Best-effort LAN IPv4 address of this machine, or None offline."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.settimeout(0.3)
+            probe.connect(("8.8.8.8", 80))
+            address = probe.getsockname()[0]
+    except OSError:
+        return None
+    if not address or address.startswith("127.") or address == "0.0.0.0":
+        return None
+    return address
+
+
+def _promote_loopback(base: str) -> str:
+    """Replace a loopback origin with the machine's LAN address.
+
+    Phones cannot open ``127.0.0.1``: that points at the phone itself. When the
+    organizer opens the console on localhost, QR/join links must still resolve
+    for the room, so the loopback host is swapped for the LAN IP.
+    """
+    if not base:
+        return base
+    parsed = urlsplit(base)
+    if (parsed.hostname or "").lower() not in {"localhost", "127.0.0.1", "::1"}:
+        return base
+    lan = lan_address()
+    if not lan:
+        return base
+    netloc = f"{lan}:{parsed.port}" if parsed.port else lan
+    return f"{parsed.scheme or 'http'}://{netloc}"
+
+
 def resolve_public_base(
     headers,
     base_url: str,
@@ -72,6 +106,9 @@ def resolve_public_base(
     3. The browser ``Origin`` / ``Referer`` (works for the Vite dev server and
        same-origin production builds).
     4. The request's own base URL.
+
+    Loopback origins are promoted to the LAN address so a QR rendered from a
+    localhost tab still works on participant phones.
     """
 
     if configured:
@@ -83,7 +120,7 @@ def resolve_public_base(
             (headers.get("x-forwarded-proto") or "").split(",")[0].strip()
             or "https"
         )
-        return f"{proto}://{forwarded_host}".rstrip("/")
+        return _promote_loopback(f"{proto}://{forwarded_host}".rstrip("/"))
 
     for header in ("origin", "referer"):
         value = headers.get(header)
@@ -91,9 +128,9 @@ def resolve_public_base(
             continue
         parsed = urlsplit(value)
         if parsed.scheme and parsed.netloc:
-            return f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+            return _promote_loopback(f"{parsed.scheme}://{parsed.netloc}".rstrip("/"))
 
-    return (base_url or "").rstrip("/")
+    return _promote_loopback((base_url or "").rstrip("/"))
 
 
 def generate_code(db: DbSession, length: int = 6) -> str:
@@ -454,6 +491,27 @@ def experiment_payload(experiment: Experiment, join_base: str | None = None) -> 
     }
 
 
+def participant_invite(
+    experiment: Experiment,
+    participant: ParticipantSession,
+    base: str | None,
+) -> dict:
+    """One-per-participant join link that resolves to a pre-created slot."""
+
+    base = (base or "").rstrip("/")
+    path = f"/join/{experiment.code}"
+    query = f"?invite={participant.client_token}" if participant.client_token else ""
+    return {
+        "participant_id": participant.id,
+        "participant_number": participant.participant_number,
+        "display_name": participant.display_name
+        or f"Participant {participant.participant_number or 0:02d}",
+        "invite_token": participant.client_token,
+        "join_url": f"{base}{path}{query}" if base else f"{path}{query}",
+        "created_at": iso(participant.created_at),
+    }
+
+
 def build_experiment_snapshot(
     db: DbSession,
     experiment: Experiment,
@@ -461,15 +519,23 @@ def build_experiment_snapshot(
     join_base: str | None = None,
 ) -> dict:
     total_videos = _total_video_count(db)
+    participants = experiment_participants(db, experiment.id)
     rows = [
         _participant_row(db, participant, total_videos=total_videos)
-        for participant in experiment_participants(db, experiment.id)
+        for participant in participants
     ]
     counts = experiment_counts(rows)
+    invites = [
+        participant_invite(experiment, participant, join_base)
+        for participant in participants
+        if participant.client_token
+        and session_state(participant) == SessionState.NOT_STARTED
+    ]
     return {
         "experiment": experiment_payload(experiment, join_base),
         "counts": counts,
         "participants": rows,
+        "invites": invites,
         "server_time": iso(utcnow()),
         "dashboard": {
             "completed_only": True,

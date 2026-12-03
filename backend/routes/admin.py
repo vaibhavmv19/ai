@@ -25,6 +25,8 @@ from backend.experiment_service import (
     experiment_list_item,
     generate_code,
     get_experiment_or_404,
+    participant_invite,
+    register_participant,
     resolve_public_base,
 )
 from backend.models import Experiment, ExperimentState, ParticipantSession
@@ -110,6 +112,19 @@ def create_experiment(
     db.commit()
     db.refresh(experiment)
     return _with_join_url(experiment_list_item(db, experiment), base)
+
+
+@router.post("/experiments/{experiment_id}/invite", status_code=201)
+def create_participant_invite(
+    experiment_id: int, request: Request, db: DbSession = Depends(get_db)
+):
+    """Pre-create the next participant slot and return its own join URL/QR."""
+    experiment = _experiment_or_404(db, experiment_id)
+    participant, _token, _created = register_participant(db, experiment)
+    invite = participant_invite(experiment, participant, _public_base(request))
+    invite["experiment_id"] = experiment.id
+    invite["experiment_code"] = experiment.code
+    return invite
 
 
 @router.get("/experiments/{experiment_id}")
